@@ -20,6 +20,16 @@ for (const name of Object.keys(want)) {
   check(name.padEnd(10) + ' ' + String(r.state).padEnd(10), r.state === want[name] && r.debug.hud === 'yes' && r.debug.health === '100%', JSON.stringify(r.debug) + (r.error || ''));
 }
 
+// Console captures over HDMI (PicCap), test/frames/live/<id>.rgb: dimmer than the video, white stars ~184.
+const live = { mx7s531j130b: 'wantedLow', mx7s4olt7494: 'wantedLow', mx7s98e34493: 'wantedLow', mx7sa5it264e: 'searching', mx7sejzgf261: null };
+for (const [id, st] of Object.entries(live)) {
+  const f = path.join(__dirname, 'frames', 'live', id + '.rgb');
+  if (!fs.existsSync(f)) continue;
+  s.memory = {};
+  const r = s.run({ width: 384, height: 216, rgb: fs.readFileSync(f) }, cfg);
+  check(('live ' + id).padEnd(18) + ' ' + String(r.state), r.state === st, JSON.stringify(r.debug));
+}
+
 // Doctored frames. Health: paint the right part of the pink fill with a dark track colour.
 const W = 384;
 const put = (img, x, y, c) => { const k = (y * W + x) * 3; img.rgb[k] = c[0]; img.rgb[k + 1] = c[1]; img.rgb[k + 2] = c[2]; };

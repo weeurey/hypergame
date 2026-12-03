@@ -28,13 +28,13 @@
 script({
   name: 'GTA VI: wanted level',
   description: 'Police lights that get faster with more wanted stars; slow police lights while the stars are red (cops searching); a red heartbeat on low health and a red flash when you take a hit.',
-  version: '2.1',
+  version: '2.2',
   author: 'HyperGame',
 
   settings: {
     starRow: { type: 'region', label: 'Star row (all 6 slots, not the red icons below)', default: [0.8763, 0.0255, 0.1094, 0.0370] },
     slots: { type: 'number', label: 'Star slots in the row', min: 1, max: 10, step: 1, default: 6 },
-    whiteMin: { type: 'number', label: 'Star white: darkest channel at least', min: 150, max: 255, step: 1, default: 228 },
+    whiteMin: { type: 'number', label: 'Star white: darkest channel at least', min: 100, max: 255, step: 1, default: 150 },
     contrast: { type: 'number', label: 'Star must be brighter than its background by', min: 0, max: 120, step: 1, default: 25 },
     redMin: { type: 'number', label: 'Red star: red channel at least', min: 80, max: 255, step: 1, default: 150 },
     redLead: { type: 'number', label: 'Red star: red above green/blue by', min: 20, max: 200, step: 1, default: 70 },
@@ -127,8 +127,9 @@ script({
         const [r, g, b] = frame.get(x, y); bg += (r + g + b) / 3; bn++;
       }
       bg = bn ? bg / bn : 0;
-      if (bestWhite >= s.whiteMin && bestWhite - bg >= s.contrast) { white++; pattern += 'W'; }
-      else if (redPx >= s.redMin && bestRed >= s.redLead) { red++; pattern += 'R'; }
+      // red first: a red star's anti-aliased edge can be light enough to pass as white
+      if (redPx >= s.redMin && bestRed >= s.redLead) { red++; pattern += 'R'; }
+      else if (bestWhite >= s.whiteMin && bestWhite - bg >= s.contrast) { white++; pattern += 'W'; }
       else pattern += '·';
     }
 
