@@ -7,18 +7,28 @@
 //     outside the star row (they would otherwise look like red stars).
 //   - While you are wanted, the minimap (bottom-left) flashes solid red / solid blue.
 //
-// States:
-//   wanted     white stars, or the minimap flashing red/blue     -> police lights
-//   searching  stars turned red (cops lost sight of you)          -> slow police lights
-//   (nothing)  -> HyperHDR's normal screen lighting
+//   - Health is the pink bar top-left (y~8, x~14-60, fill ~(248,177,209)). The purple bar
+//     under it (y~14, x~14-55) has a lilac track that is always drawn, so it tells us the
+//     HUD is on screen (and that an empty health bar means low health, not a hidden HUD).
+//
+// States (first match wins):
+//   hit         health bar dropped suddenly                      -> short red flash
+//   lowHealth   health below the threshold                       -> red heartbeat
+//   searching   stars turned red (cops lost sight of you)        -> slow police lights
+//   wantedHigh  5-6 white stars                                  -> fast rotating police lights
+//   wanted      3-4 white stars, or the minimap flashing red/blue -> police lights
+//   wantedLow   1-2 white stars                                  -> soft, slow police lights
+//   (nothing)   -> HyperHDR's normal screen lighting
+// "Health beats police lights" off puts the police states ahead of hit/lowHealth.
 //
 // If the HUD moves (different resolution/HUD scale), redraw "Star row" so it tightly
-// covers the 6 slots, and "Minimap" over the map, on a saved capture.
+// covers the 6 slots, "Minimap" over the map, and the two bar regions over the
+// health bar and the purple bar, on a saved capture.
 
 script({
   name: 'GTA VI: wanted level',
-  description: 'Police lights while you have a wanted level; slow police lights while the stars are red (cops searching).',
-  version: '2.0',
+  description: 'Police lights that get faster with more wanted stars; slow police lights while the stars are red (cops searching); a red heartbeat on low health and a red flash when you take a hit.',
+  version: '2.1',
   author: 'HyperGame',
 
   settings: {
@@ -31,13 +41,53 @@ script({
     useMinimap: { type: 'boolean', label: 'Also use the flashing minimap', default: true },
     minimap: { type: 'region', label: 'Minimap', default: [0.026, 0.833, 0.146, 0.130] },
     flashWindowMs: { type: 'number', label: 'Minimap must show both red and blue within (ms)', min: 500, max: 6000, step: 100, default: 2500 },
+    lowMax: { type: 'number', label: 'Low wanted level: up to this many stars', min: 1, max: 6, step: 1, default: 2 },
+    highMin: { type: 'number', label: 'High wanted level: from this many stars', min: 1, max: 10, step: 1, default: 5 },
+    starHoldMs: { type: 'number', label: 'Keep the highest star count for (ms) before stepping down', min: 0, max: 10000, step: 100, default: 2000 },
+    useHealth: { type: 'boolean', label: 'Watch the health bar', default: true },
+    healthBar: { type: 'region', label: 'Health bar (pink, full width of the fill)', default: [0.0371, 0.0289, 0.1211, 0.0162] },
+    hudBar: { type: 'region', label: 'Purple bar under it (shows the HUD is visible)', default: [0.0371, 0.0567, 0.1081, 0.0162] },
+    hudMin: { type: 'number', label: 'HUD visible: purple bar coverage at least (%)', min: 10, max: 100, step: 1, default: 75 },
+    lowHealthPct: { type: 'number', label: 'Low health below (%)', min: 1, max: 90, step: 1, default: 25 },
+    hitDropPct: { type: 'number', label: 'Hit: health drops by at least (%)', min: 1, max: 50, step: 1, default: 4 },
+    hitWindowMs: { type: 'number', label: 'Hit: ...within (ms)', min: 100, max: 3000, step: 50, default: 600 },
+    hitHoldMs: { type: 'number', label: 'Hit: report the hit for (ms)', min: 0, max: 2000, step: 50, default: 250 },
+    healthFirst: { type: 'boolean', label: 'Health beats police lights', default: true },
   },
 
   states: {
+    hit: {
+      label: 'Hit (health dropped)',
+      effect: 'solid',
+      options: { color: [255, 0, 0], brightness: 100 },
+      enterMs: 0,
+      exitMs: 200,
+    },
+    lowHealth: {
+      label: 'Low health',
+      effect: 'pulse',
+      options: { color: [255, 0, 0], speed: 1.2, min: 8, brightness: 70 },
+      enterMs: 500,
+      exitMs: 1500,
+    },
+    wantedLow: {
+      label: 'Wanted (1-2 stars)',
+      effect: 'police',
+      options: { pattern: 'flash', speed: 0.8, fade: true, brightness: 70 },
+      enterMs: 300,
+      exitMs: 3000,
+    },
     wanted: {
-      label: 'Wanted',
+      label: 'Wanted (3-4 stars, or minimap flashing)',
       effect: 'police',
       options: { pattern: 'double', speed: 1.5 },
+      enterMs: 300,
+      exitMs: 3000,
+    },
+    wantedHigh: {
+      label: 'Wanted (5-6 stars)',
+      effect: 'police',
+      options: { pattern: 'rotate', speed: 2.5 },
       enterMs: 300,
       exitMs: 3000,
     },
@@ -88,17 +138,53 @@ script({
       const [r, g, b] = h.average(frame, s.minimap);
       if (r >= 100 && r - Math.max(g, b) >= 40) map = 'red';
       else if (b >= 140 && b - r >= 80 && b - g >= 50) map = 'blue';
-      const now = h.now(), m = h.memory;
-      if (map === 'red') m.lastRed = now;
-      if (map === 'blue') m.lastBlue = now;
-      flashing = !!(m.lastRed && m.lastBlue && now - m.lastRed <= s.flashWindowMs && now - m.lastBlue <= s.flashWindowMs);
+      const t = h.now(), mm = h.memory;
+      if (map === 'red') mm.lastRed = t;
+      if (map === 'blue') mm.lastBlue = t;
+      flashing = !!(mm.lastRed && mm.lastBlue && t - mm.lastRed <= s.flashWindowMs && t - mm.lastBlue <= s.flashWindowMs);
       map += ` (${r | 0},${g | 0},${b | 0})`;
     }
 
-    let state = null;
-    if (red > 0 && red >= white) state = 'searching';
-    else if (white > 0 || flashing) state = 'wanted';
+    const now = h.now(), m = h.memory;
 
-    return { state, debug: { stars: pattern, 'white stars': white, 'red stars': red, minimap: map, flashing: flashing ? 'yes' : 'no' } };
+    // Star level: step up at once, step down only after the count has been lower for starHoldMs
+    // (stars blink, and a single missed frame should not drop the lights a level). With no
+    // white stars at all, drop straight to 0: the state's exit time covers that, and holding
+    // would bring police lights back after the stars go red or disappear.
+    if (white === 0 || white >= (m.peak || 0) || now - (m.peakAt || 0) > s.starHoldMs) m.peak = white;
+    if (white >= m.peak) m.peakAt = now;
+    const level = m.peak;
+
+    let police = null;
+    if (red > 0 && red >= white) police = 'searching';
+    else if (level >= s.highMin) police = 'wantedHigh';
+    else if (level > s.lowMax) police = 'wanted';
+    else if (level > 0) police = flashing ? 'wanted' : 'wantedLow';
+    else if (flashing) police = 'wanted';
+
+    // Health: per column, is any pixel the pink fill? Columns, so a 1px HUD shift doesn't matter.
+    let health = null, hud = false, hurt = null;
+    if (s.useHealth) {
+      const cols = (region, test) => {
+        const seen = {}; let n = 0;
+        const R = h.each(frame, region, (r, g, b, x) => { if (!seen[x] && test(r, g, b)) { seen[x] = 1; n++; } });
+        return R.w ? n / R.w : 0;
+      };
+      const purple = cols(s.hudBar, (r, g, b) => b >= 120 && b - g >= 35 && r > g + 5 && b > r + 15);
+      hud = purple * 100 >= s.hudMin;
+      if (hud) {
+        health = cols(s.healthBar, (r, g, b) => r > 200 && r - g >= 40 && b > 150 && r >= b);
+        const hist = (m.hist || []).filter(e => now - e[0] <= s.hitWindowMs);
+        const top = hist.reduce((a, e) => Math.max(a, e[1]), health);
+        if ((top - health) * 100 >= s.hitDropPct) { m.hitAt = now; m.hist = []; }
+        else { hist.push([now, health]); m.hist = hist; }
+        if (m.hitAt && now - m.hitAt <= s.hitHoldMs) hurt = 'hit';
+        else if (health * 100 < s.lowHealthPct) hurt = 'lowHealth';
+      } else m.hist = []; // HUD hidden (cutscene, menu): forget, so it coming back isn't a hit
+    }
+
+    const state = s.healthFirst ? (hurt || police) : (police || hurt);
+
+    return { state, debug: { stars: pattern, 'white stars': white, 'star level': level, 'red stars': red, minimap: map, flashing: flashing ? 'yes' : 'no', hud: s.useHealth ? (hud ? 'yes' : 'no') : 'off', health: health === null ? '-' : Math.round(health * 100) + '%' } };
   },
 });
