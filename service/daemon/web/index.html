@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HyperGame</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="icon.svg" alt=""><span>HyperGame</span></div>
+  <nav id="tabs">
+    <a href="#status" data-tab="status">Status</a>
+    <a href="#scripts" data-tab="scripts">Scripts</a>
+    <a href="#captures" data-tab="captures">Captures</a>
+    <a href="#settings" data-tab="settings">Settings</a>
+  </nav>
+  <label class="switch master" title="Pause or resume all scripts"><input type="checkbox" id="master"><span></span><b id="masterLabel">On</b></label>
+</header>
+<div id="tvbar" hidden></div>
+<main id="view"></main>
+
+<div id="login" class="modal" hidden>
+  <form class="card" id="loginForm">
+    <h2>Enter the PIN</h2>
+    <p>The PIN is shown when you open HyperGame on the TV.</p>
+    <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" required>
+    <button class="primary">Unlock</button>
+    <p class="err" id="loginErr"></p>
+  </form>
+</div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

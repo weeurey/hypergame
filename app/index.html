@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HyperGame</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0e1116; color: #e6e9ee; font: 24px/1.4 "LG Smart UI", system-ui, sans-serif; overflow: hidden; }
+  #boot { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  #boot img { width: 120px; }
+  #msg { color: #8b95a5; max-width: 1200px; padding: 0 40px; }
+  #err { color: #ff4655; white-space: pre-wrap; font-size: 20px; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #0e1116; }
+  button { font: inherit; padding: 12px 28px; border-radius: 10px; border: 2px solid #4d8dff; background: #1d232c; color: #fff; margin-top: 20px; }
+  button:focus { background: #4d8dff; outline: none; }
+</style>
+</head>
+<body>
+<div id="boot"><div><img src="largeIcon.png" alt=""><h1>HyperGame</h1><div id="msg">Starting…</div><div id="err"></div><button id="retry" hidden>Try again</button></div></div>
+<iframe id="ui" title="HyperGame"></iframe>
+<script>
+'use strict';
+var SERVICE = 'luna://uk.co.alpacasarecool.hypergame.service/';
+function call(method, params, cb) {
+  var bridge = new PalmServiceBridge();
+  bridge.onservicecallback = function (res) { var r; try { r = JSON.parse(res); } catch (e) { r = { returnValue: false, errorText: String(res) }; } cb(r); };
+  bridge.call(SERVICE + method, JSON.stringify(params || {}));
+}
+function show(msg, err) { document.getElementById('msg').textContent = msg; document.getElementById('err').textContent = err || ''; document.getElementById('retry').hidden = !err; if (err) document.getElementById('retry').focus(); }
+function open() {
+  var f = document.getElementById('ui');
+  f.onload = function () { document.getElementById('boot').style.display = 'none'; f.style.display = 'block'; f.focus(); };
+  f.src = 'http://127.0.0.1:8095/?tv=1';
+}
+function call2(uri, params, cb) {
+  var bridge = new PalmServiceBridge();
+  bridge.onservicecallback = function (res) { var r; try { r = JSON.parse(res); } catch (e) { r = { returnValue: false, errorText: String(res) }; } cb(r); };
+  bridge.call(uri, JSON.stringify(params || {}));
+}
+// Homebrew Channel only elevates services when its own UI installs an app, and the hub must
+// rescan before the change takes effect. If our service isn't root yet, fix it here.
+var SVC_ID = 'uk.co.alpacasarecool.hypergame.service';
+var ELEVATE = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service ' + SVC_ID +
+  ' >/dev/null 2>&1; ls-control scan-services >/dev/null 2>&1; pkill -f "^' + SVC_ID.replace(/\./g, '\\.') + '"; pkill -f "run-js-service.*' + SVC_ID.replace(/\./g, '\\.') + '"; true';
+function ensureRoot(cb) {
+  call('status', {}, function (st) {
+    if (st.root) return cb(true);
+    show('Setting up root access…');
+    call2('luna://org.webosbrew.hbchannel.service/exec', { command: ELEVATE }, function (r) {
+      if (!r.returnValue) return cb(false, 'Homebrew Channel could not elevate the HyperGame service: ' + (r.errorText || 'unknown error'));
+      // the hub takes a few seconds to pick up the elevated service; keep checking
+      var tries = 0;
+      (function poll() {
+        setTimeout(function () {
+          call('status', {}, function (s2) {
+            if (s2.root) return cb(true);
+            if (++tries >= 8) return cb(false, s2.errorText);
+            poll();
+          });
+        }, 1500);
+      })();
+    });
+  });
+}
+function start() {
+  show('Starting…');
+  ensureRoot(function (ok, err) {
+    if (!ok) return show('HyperGame needs root access.', (err || 'The service is still not running as root.') + '\n\nMake sure Homebrew Channel shows Root status: ok, then reboot the TV and open HyperGame again.');
+    call('start', {}, function (r) {
+      if (r.returnValue && r.running) open();
+      else call('log', {}, function (l) { show('HyperGame could not start.', (r.errorText || 'unknown error') + (l && l.log ? '\n\n' + l.log.split('\n').slice(-8).join('\n') : '')); });
+    });
+  });
+}
+document.getElementById('retry').onclick = start;
+// Back button: let the page handle it first, otherwise close the app
+document.addEventListener('keydown', function (e) { if (e.keyCode === 461) { try { window.close(); } catch (x) {} } });
+start();
+</script>
+</body>
+</html>

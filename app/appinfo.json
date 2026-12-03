@@ -1,0 +1,13 @@
+{
+  "id": "uk.co.alpacasarecool.hypergame",
+  "version": "1.1.4",
+  "vendor": "64 Alpacas Are Cool",
+  "type": "web",
+  "main": "index.html",
+  "title": "HyperGame",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "iconColor": "#0e1116",
+  "disableBackHistoryAPI": true,
+  "appDescription": "Game-aware lighting effects for HyperHDR and PicCap"
+}

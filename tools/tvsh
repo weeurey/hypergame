@@ -1,0 +1,10 @@
+#!/bin/bash
+# Run a shell command on a rooted LG TV over its telnet root shell.
+#   TV_HOST=192.168.1.50 tools/tvsh 'uname -a' [wait_seconds]
+# If your machine can't reach the TV directly, set TV_JUMP=user@host to hop through an SSH host on the TV's LAN.
+set -e
+: "${TV_HOST:?set TV_HOST to the IP address of the TV}"
+CMD="$1"; W="${2:-4}"
+feed() { sleep 1.5; printf '%s\n' 'stty -echo 2>/dev/null; PS1=; export PS1'; printf '%s\n' "echo __S__; $CMD; echo __E__; exit"; sleep "$W"; }
+if [ -n "${TV_JUMP:-}" ]; then feed | ssh -o BatchMode=yes "$TV_JUMP" "nc $TV_HOST 23"; else feed | nc "$TV_HOST" 23; fi 2>&1 \
+  | tr -d '\r' | sed -n '/^__S__$/,/^__E__$/p' | sed '1d;$d'

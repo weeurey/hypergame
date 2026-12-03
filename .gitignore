@@ -1,0 +1,5 @@
+build/
+dist/
+node_modules/
+# real game captures used by test/gta6-frames.js (not redistributed)
+test/frames/

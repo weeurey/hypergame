@@ -1,0 +1,22 @@
+#!/bin/bash
+# Copy a file to the TV: tools/tvput <local file> <remote path>
+# Serves the file over a short-lived HTTP server that the TV downloads from with wget.
+#   XFER_IP    address of this machine as the TV sees it (required without TV_JUMP)
+#   TV_JUMP    optional SSH host on the TV's LAN; the file is staged and served from there
+#   JUMP_IP    that host's LAN address (required with TV_JUMP)
+set -e
+L="$1"; R="$2"; N="hg-xfer-$(basename "$L")"; PORT="${XFER_PORT:-8765}"
+TVSH="$(dirname "$0")/tvsh"
+if [ -n "$TV_JUMP" ]; then
+  : "${JUMP_IP:?set JUMP_IP to the LAN address of the jump host}"
+  scp -q -o BatchMode=yes "$L" "$TV_JUMP:/tmp/$N"
+  ssh -o BatchMode=yes "$TV_JUMP" "cd /tmp && (timeout 25 python3 -m http.server $PORT --bind $JUMP_IP >/dev/null 2>&1 &); sleep 1"
+  "$TVSH" "wget -q -O '$R' http://$JUMP_IP:$PORT/$N && ls -la '$R'" 6
+  ssh -o BatchMode=yes "$TV_JUMP" "rm -f /tmp/$N"
+else
+  : "${XFER_IP:?set XFER_IP to the LAN address of this machine}"
+  D=$(mktemp -d); cp "$L" "$D/$N"
+  (cd "$D" && timeout 25 python3 -m http.server "$PORT" --bind "$XFER_IP" >/dev/null 2>&1 &); sleep 1
+  "$TVSH" "wget -q -O '$R' http://$XFER_IP:$PORT/$N && ls -la '$R'" 6
+  rm -rf "$D"
+fi

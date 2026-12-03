@@ -1,0 +1,5 @@
+{
+  "id": "uk.co.alpacasarecool.hypergame.service",
+  "description": "HyperGame service",
+  "services": [{ "name": "uk.co.alpacasarecool.hypergame.service", "description": "HyperGame service" }]
+}
